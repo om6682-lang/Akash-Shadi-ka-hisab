@@ -67,14 +67,17 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
 </div>
 
 <div id="dash" hidden>
-  <div class="top"><b id="dt"></b><span><button class="x" id="apc" hidden>Admin password badlein</button><button class="x" id="adm">🔑 Admin</button><button class="x" id="chg">PIN badlein</button><button class="x" id="lk">🔒 Lock</button></span></div>
+  <div class="top"><b id="dt"></b><span><button class="x" id="adm">🔑 Delete password</button><button class="x" id="chg">PIN badlein</button><button class="x" id="lk">🔒 Lock</button></span></div>
 
-  <div id="admc" class="card" hidden>
-    <h2 id="at"></h2>
-    <div class="mu" id="am"></div>
-    <input id="apw" type="password" autocomplete="off" placeholder="Admin password" style="margin:10px 0">
-    <div class="grid"><button id="ago">OK</button><button id="acx" style="background:var(--mu)">Radd karein</button></div>
-    <div class="msg" id="aerr"></div>
+  <div id="admc" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;overflow:auto;padding:14px">
+    <div class="card" style="max-width:520px;margin:60px auto">
+      <h2 id="at"></h2>
+      <div class="mu" id="am"></div>
+      <input id="apw" type="password" autocomplete="off" placeholder="Password" style="margin:10px 0">
+      <input id="apw2" type="password" autocomplete="off" placeholder="Naya password" style="margin-bottom:10px" hidden>
+      <div class="grid"><button id="ago">OK</button><button id="acx" style="background:var(--mu)">Radd karein</button></div>
+      <div class="msg" id="aerr"></div>
+    </div>
   </div>
 
   <div class="card">
@@ -139,8 +142,7 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
   var DB_URL=""; /* (optional) yahan apna Firebase link daal kar file bhejenge to baaki logon ko setup nahi karna padega */
   var $=function(i){return document.getElementById(i)};
   var NAMES={var:"Var paksh",badhu:"Badhu paksh"}, ICON={var:"🤵 ",badhu:"👰 "};
-  var adminOk=false;
-  function adminUI(){$("adm").textContent=adminOk?"🔓 Admin band":"🔑 Admin"; $("apc").hidden=!adminOk}
+  var opened={};
   var DB="", side=null, stored=null, gmode="enter", timer=null, items=[], people=[], sig="", psig="";
   var fmt=function(n){return "₹"+Math.round(n).toLocaleString("en-IN")};
   function el(tag,cls,txt){var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e}
@@ -176,7 +178,7 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
   $("cfg").onclick=function(){stop(); $("dburl").value=ls("dbUrl")||""; $("setup").hidden=false; $("app").hidden=true};
 
   /* ---------- lock ---------- */
-  function stop(){if(timer){clearInterval(timer);timer=null} items=[]; people=[]; sig=""; psig=""; adminOk=false; adminUI()}
+  function stop(){if(timer){clearInterval(timer);timer=null} items=[]; people=[]; sig=""; psig=""}
   function showGate(mode){
     gmode=mode; $("dash").hidden=true; $("gate").hidden=false; $("pin").value=""; $("gerr").textContent="";
     $("gt").textContent=ICON[side]+NAMES[side]+(mode==="set"?" — PIN set karein":" — 🔒 Locked");
@@ -253,11 +255,8 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
       .catch(function(e){dmsg("Save nahi hua: "+e.message)});
   };
   function delBtn(x){
-    var b=el("button","x","✕"); b.setAttribute("aria-label","Hatayein");
-    b.onclick=function(){
-      if(b.dataset.s!=="1"){b.dataset.s="1"; b.textContent="Pakka?"; return}
-      api("DELETE",side+"/expenses/"+x.id).then(poll).catch(function(e){dmsg("Hata nahi paye: "+e.message)});
-    };
+    var b=el("button","x","✂️"); b.setAttribute("aria-label","Delete (password chahiye)");
+    b.onclick=function(){askDel(x)};
     return b;
   }
   function dt(x){return new Date(x.ts||0).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
@@ -280,16 +279,22 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
     if(!names.length){var c0=el("div","card"); c0.appendChild(el("div","mu","Pehle upar 'Naya vyakti ka naam' se is paksh ke logon ke naam jodein.")); pc.appendChild(c0)}
     names.forEach(function(n){
       var p=by[n], c=el("div","card");
-      var h=el("div","row"); h.appendChild(el("b",null,"👤 "+n)); h.appendChild(el("b",null,fmt(p.bill))); c.appendChild(h);
-      c.appendChild(el("div","mu","Diya "+fmt(p.paid)+" · Baaki "+fmt(p.bill-p.paid)));
+      var key=side+"|"+n, isOpen=!!opened[key];
+      var h=el("div","row"); h.style.cursor="pointer"; h.style.alignItems="center";
+      h.appendChild(el("b",null,(isOpen?"▾ ":"▸ ")+"👤 "+n)); h.appendChild(el("b",null,fmt(p.bill)));
+      h.onclick=function(){opened[key]=!opened[key]; render()};
+      c.appendChild(h);
+      if(isOpen){
+      c.appendChild(el("div","mu","Diya "+fmt(p.paid)+" · Baaki "+fmt(p.bill-p.paid)+" · "+p.list.length+" entries"));
       if(!p.list.length)c.appendChild(el("div","mu","Abhi koi kharcha nahi."));
       p.list.sort(function(a,b){return (b.ts||0)-(a.ts||0)}).forEach(function(x){
         var d=el("div","row"), left=el("div");
         left.appendChild(el("div",null,x.desc)); left.appendChild(el("div","mu",x.cat+" · "+dt(x))); if(x.note)left.appendChild(el("div","mu","📝 "+x.note));
         var right=el("div"); right.style.textAlign="right"; right.appendChild(el("b",null,fmt(x.a)));
         if(x.a-x.g>0.5)right.appendChild(el("div","bad","Baaki "+fmt(x.a-x.g)));
-        if(adminOk){right.appendChild(editBtn(x)); right.appendChild(delBtn(x))} d.appendChild(left); d.appendChild(right); c.appendChild(d);
+        var bt=el("div"); bt.appendChild(editBtn(x)); bt.appendChild(delBtn(x)); right.appendChild(bt); d.appendChild(left); d.appendChild(right); c.appendChild(d);
       });
+      }
       pc.appendChild(c);
     });
 
@@ -333,28 +338,49 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
     }
   }
 
-  /* ---------- admin: delete / edit password ---------- */
-  var amode="enter", ahash=null, eid=null;
+  /* ---------- delete password ---------- */
+  var amode="del", ahash=null, eid=null, pend=null;
   function dstr(ts){var d=new Date(ts||Date.now()); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
-  function showAdm(mode){
-    amode=mode; $("admc").hidden=false; $("apw").value=""; $("aerr").textContent="";
-    $("at").textContent=mode==="set"?"🔑 Admin password banayein":"🔑 Admin password daalein";
-    $("am").textContent=mode==="set"?"Isi password se kharche delete ya edit honge. Kam se kam 4 akshar. Sirf aap rakhein, kisi ko na batayein.":"Delete aur edit ke liye Admin password daalein.";
-    setTimeout(function(){try{$("apw").focus()}catch(e){}},50);
+  function showAdm(mode,title,msg){
+    amode=mode; $("admc").hidden=false; $("apw").value=""; $("apw2").value=""; $("aerr").textContent="";
+    $("at").textContent=title; $("am").textContent=msg;
+    $("apw").hidden=(mode==="none"); $("ago").hidden=(mode==="none"); $("apw2").hidden=(mode!=="change");
+    $("apw").placeholder=mode==="set"?"Naya password":mode==="change"?"Purana password":"Delete password";
+    setTimeout(function(){try{if(mode!=="none")$("apw").focus()}catch(e){}},50);
   }
   $("adm").onclick=function(){
-    if(adminOk){adminOk=false; adminUI(); render(); return}
-    api("GET","admin_pw").then(function(h){ahash=h||null; showAdm(ahash?"enter":"set")}).catch(function(e){dmsg("Connect nahi hua: "+e.message)});
+    api("GET","admin_pw").then(function(h){
+      ahash=h||null;
+      if(!ahash)showAdm("set","🔑 Delete password banayein","Is password ke bina koi kharcha delete nahi kar payega. Kam se kam 4 akshar. Sirf aap rakhein.");
+      else showAdm("change","🔑 Delete password badlein","Purana password aur naya password daalein.");
+    }).catch(function(e){dmsg("Connect nahi hua: "+e.message)});
   };
-  $("apc").onclick=function(){showAdm("set")};
-  $("acx").onclick=function(){$("admc").hidden=true};
+  function askDel(x){
+    api("GET","admin_pw").then(function(h){
+      ahash=h||null; pend={id:x.id,side:side};
+      if(!ahash)showAdm("none","✂️ Delete lock nahi laga","Abhi Delete password set nahi hua. Pehle owner upar '🔑 Delete password' se password banayein.");
+      else showAdm("del","✂️ Delete: "+(x.desc||""),"Delete karne ke liye password daalein.");
+    }).catch(function(e){dmsg("Connect nahi hua: "+e.message)});
+  }
+  $("acx").onclick=function(){$("admc").hidden=true; pend=null};
   $("ago").onclick=function(){
     var pw=$("apw").value.trim();
     if(amode==="set"){
       if(pw.length<4){$("aerr").textContent="Kam se kam 4 akshar ka password rakhein."; return}
-      hash("admin",pw).then(function(h){return api("PUT","admin_pw",h).then(function(){ahash=h; adminOk=true; $("admc").hidden=true; adminUI(); render()})}).catch(function(e){$("aerr").textContent="Save nahi hua: "+e.message});
-    }else{
-      hash("admin",pw).then(function(h){if(h===ahash){adminOk=true; $("admc").hidden=true; adminUI(); render()}else $("aerr").textContent="Galat password."});
+      hash("admin",pw).then(function(h){return api("PUT","admin_pw",h).then(function(){ahash=h; $("admc").hidden=true})}).catch(function(e){$("aerr").textContent="Save nahi hua: "+e.message});
+    }else if(amode==="change"){
+      var np=$("apw2").value.trim();
+      if(np.length<4){$("aerr").textContent="Naya password kam se kam 4 akshar ka rakhein."; return}
+      hash("admin",pw).then(function(h){
+        if(h!==ahash){$("aerr").textContent="Purana password galat hai."; return}
+        return hash("admin",np).then(function(nh){return api("PUT","admin_pw",nh).then(function(){ahash=nh; $("admc").hidden=true})});
+      }).catch(function(e){$("aerr").textContent="Save nahi hua: "+e.message});
+    }else if(amode==="del"){
+      hash("admin",pw).then(function(h){
+        if(h!==ahash){$("aerr").textContent="Galat password."; return}
+        var t=pend; if(!t)return;
+        return api("DELETE",t.side+"/expenses/"+t.id).then(function(){$("admc").hidden=true; pend=null; poll()});
+      }).catch(function(e){$("aerr").textContent="Delete nahi hua: "+e.message});
     }
   };
   $("apw").onkeydown=function(e){if(e.key==="Enter")$("ago").click()};
