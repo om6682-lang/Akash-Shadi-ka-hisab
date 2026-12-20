@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<title>Shaadi Hisab</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#fff8f0;--card:#fff;--tx:#2b1d16;--mu:#8a766a;--ac:#c2410c;--bd:#f0dccb;--ok:#15803d;--bad:#b91c1c;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1c1410;--card:#2a1f19;--tx:#f6e9de;--mu:#b39d8f;--ac:#fb923c;--bd:#403026;--ok:#4ade80;--bad:#f87171;color-scheme:dark}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:14px}
+h1{font-size:20px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 10px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.big{font-size:30px;font-weight:700;color:var(--ac)}
+.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+input,select,button{font:inherit;padding:10px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);width:100%}
+button{background:var(--ac);color:#fff;border:0;font-weight:600;cursor:pointer}
+button.x{background:none;color:var(--mu);width:auto;padding:2px 8px}
+.tabs{display:flex;gap:8px;margin-bottom:12px}
+.tabs button{background:var(--card);color:var(--tx);border:1px solid var(--bd)}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.full{grid-column:1/-1}
+.row{display:flex;justify-content:space-between;gap:8px;padding:8px 0;border-top:1px solid var(--bd)}
+.row:first-child{border-top:0}
+.bar{height:8px;border-radius:4px;background:var(--ac);margin-top:4px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.live{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+.msg{color:var(--bad);font-size:13px;margin-top:6px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+ol{padding-left:18px;margin:6px 0}
+li{margin:4px 0}
+code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all}
+</style>
+</head>
+<body>
+<main>
+<h1>💍 Shaadi ka Hisab <span class="mu"><span class="live"></span><span id="st">…</span></span></h1>
+
+<div id="setup" class="card" hidden>
+  <h2>⚙️ Pehli baar setup (sirf ek vyakti ko, 3 minute)</h2>
+  <ol class="mu">
+    <li>Chrome me <b>console.firebase.google.com</b> kholein, Google account se login karein.</li>
+    <li><b>Create a project</b> → koi bhi naam → Analytics band karein → Create.</li>
+    <li>Left menu: <b>Build → Realtime Database → Create Database</b> → location chunein → <b>Start in test mode</b> → Enable.</li>
+    <li>Upar <b>Rules</b> tab me ye daal kar <b>Publish</b> karein (taaki 30 din baad band na ho):<br><code>{"rules":{".read":true,".write":true}}</code></li>
+    <li><b>Data</b> tab ke upar jo link dikhe (<code>https://….firebaseio.com</code>) use copy karke neeche daalein.</li>
+  </ol>
+  <input id="dburl" placeholder="https://aapka-project-default-rtdb.firebaseio.com">
+  <button id="dbgo" style="margin-top:8px">Save karein</button>
+  <div class="msg" id="dberr"></div>
+  <div class="mu" style="margin-top:8px">Baaki sab logon ko bas ye HTML file bhejein aur yahi link ek baar daalne ko kahein.</div>
+</div>
+
+<div id="app" hidden>
+<div class="tabs"><button id="t_var">🤵 Var paksh</button><button id="t_badhu">👰 Badhu paksh</button></div>
+
+<div id="gate" class="card" hidden>
+  <h2 id="gt"></h2>
+  <div class="mu" id="gm"></div>
+  <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" style="margin:10px 0">
+  <button id="pgo">Kholein</button>
+  <div class="msg" id="gerr"></div>
+</div>
+
+<div id="dash" hidden>
+  <div class="top"><b id="dt"></b><span><button class="x" id="chg">PIN badlein</button><button class="x" id="lk">🔒 Lock</button></span></div>
+
+  <div class="card">
+    <div class="mu">Kul bill</div>
+    <div class="big" id="total">₹0</div>
+    <div class="grid" style="margin-top:8px">
+      <div><div class="mu">Ab tak diya</div><b class="ok" id="given">₹0</b></div>
+      <div><div class="mu">Dena shesh (udhar)</div><b class="bad" id="due">₹0</b></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>➕ Naya kharcha jodein</h2>
+    <div class="grid">
+      <select id="who" class="full"></select>
+      <input id="desc" placeholder="Kis cheez ka (jaise Halwai)" class="full">
+      <input id="note" placeholder="Vivaran / detail (optional)" class="full">
+      <div class="mu full" style="margin-bottom:-4px">📅 Tarikh</div>
+      <input id="edate" type="date" class="full">
+      <input id="amt" type="number" inputmode="decimal" placeholder="Kul bill ₹">
+      <select id="cat">
+        <option>Khana-Catering</option><option>Venue</option><option>Kapde-Gehne</option><option>Decoration</option><option>Photo-Video</option><option>Sajawat-Tent</option><option>Gifts-Lena Dena</option><option>Travel</option><option>Anya</option>
+      </select>
+      <input id="paid" type="number" inputmode="decimal" class="full" placeholder="Abhi kitna diya ₹ (khali = poora diya)">
+      <button id="add" class="full">Jodein</button>
+    </div>
+    <div class="msg" id="msg"></div>
+    <div class="grid" style="margin-top:12px;grid-template-columns:2fr 1fr">
+      <input id="pname" placeholder="Naya vyakti ka naam">
+      <button id="padd">Naam jodein</button>
+    </div>
+  </div>
+
+  <div id="persons"></div>
+  <div class="card"><h2>⏳ Udhar / Dena shesh</h2><div id="dues"></div></div>
+  <div class="card"><h2>📊 Category ke hisab se</h2><div id="cats"></div></div>
+  <div class="card"><h2>🤝 Hisab barabar karne ke liye</h2><div class="mu" style="margin-bottom:6px">Is paksh ke sab log barabar baantein to (diye hue paise ke hisab se):</div><div id="settle"></div></div>
+</div>
+<div class="mu" style="text-align:center;margin:16px 0"><button class="x" id="cfg">⚙️ Database link badlein</button></div>
+</div>
+</main>
+
+<script>
+(function(){
+  var DB_URL=""; /* (optional) yahan apna Firebase link daal kar file bhejenge to baaki logon ko setup nahi karna padega */
+  var $=function(i){return document.getElementById(i)};
+  var NAMES={var:"Var paksh",badhu:"Badhu paksh"}, ICON={var:"🤵 ",badhu:"👰 "};
+  var DB="", side=null, stored=null, gmode="enter", timer=null, items=[], people=[], sig="", psig="";
+  var fmt=function(n){return "₹"+Math.round(n).toLocaleString("en-IN")};
+  function el(tag,cls,txt){var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e}
+  function row(l,r,rc){var d=el("div","row"); d.appendChild(el("span",null,l)); d.appendChild(el("b",rc||"",r)); return d}
+  function ls(k,v){try{if(v===undefined)return localStorage.getItem(k); if(v===null)localStorage.removeItem(k); else localStorage.setItem(k,v)}catch(e){return null}}
+  function hash(s,pin){var str="shaadi:"+s+":"+pin,h1=0xdeadbeef,h2=0x41c6ce57;for(var i=0,c;i<str.length;i++){c=str.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);return Promise.resolve((4294967296*(2097151&h2)+(h1>>>0)).toString(16))}
+  function dmsg(t){$("msg").textContent=t||""}
+
+  function api(method,path,body){
+    var o={method:method};
+    if(body!==undefined)o.body=JSON.stringify(body);
+    return fetch(DB+"/shaadi/"+path+".json",o).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status); return r.json()});
+  }
+  function list(o){return o?Object.keys(o).map(function(k){var x=o[k]||{}; x.id=k; return x}):[]}
+
+  /* ---------- setup ---------- */
+  function init(){
+    DB=(ls("dbUrl")||DB_URL||"").replace(/\/+$/,"");
+    if(!DB){$("setup").hidden=false; $("app").hidden=true; $("st").textContent="setup baaki"; return}
+    $("setup").hidden=true; $("app").hidden=false; $("st").textContent="connected";
+    openSide(ls("side")==="badhu"?"badhu":"var");
+  }
+  $("dbgo").onclick=function(){
+    var u=$("dburl").value.trim().replace(/\/+$/,"");
+    if(!/^https:\/\/.+\.(firebaseio\.com|firebasedatabase\.app)$/.test(u)){$("dberr").textContent="Ye Firebase Realtime Database ka link nahi lag raha."; return}
+    $("dberr").textContent="Check ho raha hai…";
+    fetch(u+"/shaadi.json").then(function(r){
+      if(r.status===401||r.status===403)throw new Error("Rules me read/write true karein (step 4).");
+      if(!r.ok)throw new Error("Link kaam nahi kar raha (HTTP "+r.status+").");
+      ls("dbUrl",u); $("dberr").textContent=""; init();
+    }).catch(function(e){$("dberr").textContent=e.message||"Connect nahi hua"});
+  };
+  $("cfg").onclick=function(){stop(); $("dburl").value=ls("dbUrl")||""; $("setup").hidden=false; $("app").hidden=true};
+
+  /* ---------- lock ---------- */
+  function stop(){if(timer){clearInterval(timer);timer=null} items=[]; people=[]; sig=""; psig=""}
+  function showGate(mode){
+    gmode=mode; $("dash").hidden=true; $("gate").hidden=false; $("pin").value=""; $("gerr").textContent="";
+    $("gt").textContent=ICON[side]+NAMES[side]+(mode==="set"?" — PIN set karein":" — 🔒 Locked");
+    $("gm").textContent=mode==="set"?"Ye PIN is paksh ke sab logon ko batayein (kam se kam 4 akshar). Yaad rakhein.":"Is paksh ka PIN daalein.";
+    $("pgo").textContent=mode==="set"?"PIN lagayein":"Kholein";
+  }
+  $("pgo").onclick=function(){
+    var pin=$("pin").value.trim(), s=side;
+    if(gmode==="set"){
+      if(pin.length<4){$("gerr").textContent="Kam se kam 4 akshar ka PIN rakhein."; return}
+      hash(s,pin).then(function(h){return api("PUT","lock_"+s,h).then(function(){stored=h; ls("u_"+s,h); enter()})}).catch(function(e){$("gerr").textContent="PIN save nahi hua: "+e.message});
+    }else{
+      hash(s,pin).then(function(h){if(h===stored){ls("u_"+s,h); enter()}else $("gerr").textContent="Galat PIN."});
+    }
+  };
+  $("pin").onkeydown=function(e){if(e.key==="Enter")$("pgo").click()};
+
+  function openSide(s){
+    stop(); side=s; ls("side",s);
+    $("t_var").className=s==="var"?"on":""; $("t_badhu").className=s==="badhu"?"on":"";
+    $("gate").hidden=true; $("dash").hidden=true; $("st").textContent="connecting…";
+    api("GET","lock_"+s).then(function(h){
+      if(side!==s)return; $("st").textContent="connected";
+      stored=h||null;
+      if(!stored){showGate("set"); return}
+      if(ls("u_"+s)===stored)enter(); else showGate("enter");
+    }).catch(function(e){$("st").textContent="connect nahi hua ("+e.message+")"});
+  }
+  $("t_var").onclick=function(){openSide("var")};
+  $("t_badhu").onclick=function(){openSide("badhu")};
+  $("lk").onclick=function(){ls("u_"+side,null); stop(); showGate("enter")};
+  $("chg").onclick=function(){ls("u_"+side,null); stop(); showGate("set")};
+
+  function enter(){
+    stop(); $("gate").hidden=true; $("dash").hidden=false;
+    $("dt").textContent=ICON[side]+NAMES[side]+" ka hisab"; if(!$("edate").value)$("edate").value=today();
+    poll(); timer=setInterval(poll,2500);
+  }
+  function poll(){
+    if(!side||$("dash").hidden||document.hidden)return;
+    var s=side;
+    api("GET",s).then(function(d){
+      if(side!==s||$("dash").hidden)return;
+      d=d||{}; $("st").textContent="live";
+      var ns=JSON.stringify([d.expenses||null,d.people||null]);
+      if(ns===sig)return; sig=ns;
+      items=list(d.expenses); people=list(d.people).map(function(p){return p.name}).filter(Boolean).sort();
+      fillWho(); render();
+    }).catch(function(){$("st").textContent="offline — dobara koshish…"});
+  }
+  document.addEventListener("visibilitychange",function(){if(!document.hidden)poll()});
+
+  /* ---------- people / expenses ---------- */
+  function fillWho(){
+    var ps=people.join("|"); if(ps===psig&&$("who").options.length)return; psig=ps;
+    var w=$("who"), cur=w.value||ls("who_"+side)||""; w.textContent="";
+    if(!people.length){var o=el("option",null,"— pehle neeche se naam jodein —"); o.value=""; w.appendChild(o); return}
+    people.forEach(function(n){var o=el("option",null,n); o.value=n; w.appendChild(o)});
+    if(people.indexOf(cur)>=0)w.value=cur;
+  }
+  $("padd").onclick=function(){
+    var n=$("pname").value.trim(); if(!n)return;
+    if(people.some(function(p){return p.toLowerCase()===n.toLowerCase()})){dmsg("Ye naam pehle se hai."); return}
+    dmsg(""); api("POST",side+"/people",{name:n}).then(function(){$("pname").value=""; poll()}).catch(function(e){dmsg("Save nahi hua: "+e.message)});
+  };
+  $("add").onclick=function(){
+    var who=$("who").value, desc=$("desc").value.trim(), amt=parseFloat($("amt").value);
+    if(!who||!desc||!(amt>0)){dmsg("Naam, cheez aur bill teeno bharein."); return}
+    dmsg(""); ls("who_"+side,who);
+    var pv=$("paid").value.trim(), pd=pv===""?amt:Math.min(Math.max(parseFloat(pv)||0,0),amt);
+    var dv=$("edate").value, ts=dv?new Date(dv+"T12:00:00").getTime():Date.now();
+    api("POST",side+"/expenses",{who:who,desc:desc,note:$("note").value.trim(),amt:amt,paid:pd,cat:$("cat").value,ts:ts})
+      .then(function(){$("desc").value="";$("note").value="";$("amt").value="";$("paid").value="";$("edate").value=today(); poll()})
+      .catch(function(e){dmsg("Save nahi hua: "+e.message)});
+  };
+  function delBtn(x){
+    var b=el("button","x","✕"); b.setAttribute("aria-label","Hatayein");
+    b.onclick=function(){
+      if(b.dataset.s!=="1"){b.dataset.s="1"; b.textContent="Pakka?"; return}
+      api("DELETE",side+"/expenses/"+x.id).then(poll).catch(function(e){dmsg("Hata nahi paye: "+e.message)});
+    };
+    return b;
+  }
+  function dt(x){return new Date(x.ts||0).toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
+  function today(){var d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+
+  /* ---------- render ---------- */
+  function render(){
+    if(!side||$("dash").hidden)return;
+    var total=0,given=0,cats={},by={};
+    people.forEach(function(n){by[n]={bill:0,paid:0,list:[]}});
+    items.forEach(function(x){
+      var a=+x.amt||0, g=(x.paid==null)?a:Math.min(Math.max(+x.paid||0,0),a);
+      x.a=a; x.g=g; total+=a; given+=g; cats[x.cat]=(cats[x.cat]||0)+a;
+      var p=by[x.who]||(by[x.who]={bill:0,paid:0,list:[]}); p.bill+=a; p.paid+=g; p.list.push(x);
+    });
+    $("total").textContent=fmt(total); $("given").textContent=fmt(given); $("due").textContent=fmt(total-given);
+
+    var pc=$("persons"); pc.textContent="";
+    var names=Object.keys(by).sort(function(a,b){return by[b].bill-by[a].bill});
+    if(!names.length){var c0=el("div","card"); c0.appendChild(el("div","mu","Pehle upar 'Naya vyakti ka naam' se is paksh ke logon ke naam jodein.")); pc.appendChild(c0)}
+    names.forEach(function(n){
+      var p=by[n], c=el("div","card");
+      var h=el("div","row"); h.appendChild(el("b",null,"👤 "+n)); h.appendChild(el("b",null,fmt(p.bill))); c.appendChild(h);
+      c.appendChild(el("div","mu","Diya "+fmt(p.paid)+" · Baaki "+fmt(p.bill-p.paid)));
+      if(!p.list.length)c.appendChild(el("div","mu","Abhi koi kharcha nahi."));
+      p.list.sort(function(a,b){return (b.ts||0)-(a.ts||0)}).forEach(function(x){
+        var d=el("div","row"), left=el("div");
+        left.appendChild(el("div",null,x.desc)); left.appendChild(el("div","mu",x.cat+" · "+dt(x))); if(x.note)left.appendChild(el("div","mu","📝 "+x.note));
+        var right=el("div"); right.style.textAlign="right"; right.appendChild(el("b",null,fmt(x.a)));
+        if(x.a-x.g>0.5)right.appendChild(el("div","bad","Baaki "+fmt(x.a-x.g)));
+        right.appendChild(delBtn(x)); d.appendChild(left); d.appendChild(right); c.appendChild(d);
+      });
+      pc.appendChild(c);
+    });
+
+    var dl=$("dues");
+    if(!(dl.contains(document.activeElement)&&document.activeElement.tagName==="INPUT")){
+      dl.textContent="";
+      var pend=items.filter(function(x){return x.a-x.g>0.5}).sort(function(a,b){return (b.a-b.g)-(a.a-a.g)});
+      if(!pend.length)dl.appendChild(el("div","ok","Koi udhar baaki nahi ✅"));
+      pend.forEach(function(x){
+        var d=el("div","row"), left=el("div");
+        left.appendChild(el("div",null,x.desc)); left.appendChild(el("div","mu","Bill "+fmt(x.a)+" · Diya "+fmt(x.g)+" · "+x.who+" · "+dt(x))); if(x.note)left.appendChild(el("div","mu","📝 "+x.note));
+        var right=el("div"); right.style.textAlign="right"; right.appendChild(el("b","bad","Baaki "+fmt(x.a-x.g)));
+        var pay=el("div"); pay.style.cssText="display:flex;gap:6px;margin-top:6px";
+        var inp=el("input"); inp.type="number"; inp.placeholder="₹ diya"; inp.style.cssText="width:90px;padding:6px";
+        var ok=el("button",null,"Jodein"); ok.style.cssText="width:auto;padding:6px 10px";
+        ok.onclick=function(){var v=parseFloat(inp.value); if(!(v>0))return; api("PATCH",side+"/expenses/"+x.id,{paid:Math.min(x.g+v,x.a)}).then(poll).catch(function(e){dmsg("Save nahi hua: "+e.message)})};
+        pay.appendChild(inp); pay.appendChild(ok); right.appendChild(pay);
+        d.appendChild(left); d.appendChild(right); dl.appendChild(d);
+      });
+    }
+
+    var c=$("cats"); c.textContent="";
+    var keys=Object.keys(cats).sort(function(a,b){return cats[b]-cats[a]});
+    if(!keys.length)c.appendChild(el("div","mu","Abhi koi kharcha nahi."));
+    keys.forEach(function(k){var d=el("div"); d.style.margin="8px 0"; d.appendChild(row(k,fmt(cats[k]))); var b=el("div","bar"); b.style.width=(cats[k]/total*100)+"%"; d.appendChild(b); c.appendChild(d)});
+
+    var st=$("settle"); st.textContent="";
+    if(names.length<2||given<1){st.appendChild(el("div","mu","Kam se kam 2 log aur kuch kharcha jodein to hisab dikhega."))}
+    else{
+      var share=given/names.length;
+      st.appendChild(el("div","mu","Har ek ka hissa: "+fmt(share)));
+      var debt=[],cred=[];
+      names.forEach(function(n){var bal=by[n].paid-share; if(bal<-1)debt.push({n:n,v:-bal}); else if(bal>1)cred.push({n:n,v:bal})});
+      var i=0,j=0,any=false;
+      while(i<debt.length&&j<cred.length){
+        var m=Math.min(debt[i].v,cred[j].v);
+        st.appendChild(row(debt[i].n+" → "+cred[j].n,fmt(m),"bad")); any=true;
+        debt[i].v-=m; cred[j].v-=m; if(debt[i].v<1)i++; if(cred[j].v<1)j++;
+      }
+      if(!any)st.appendChild(el("div","ok","Sab barabar hai ✅"));
+    }
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>
