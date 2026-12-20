@@ -139,7 +139,9 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
 
 <script>
 (function(){
-  var DB_URL=""; /* (optional) yahan apna Firebase link daal kar file bhejenge to baaki logon ko setup nahi karna padega */
+  var DB_URL=""; /* (optional) poora Firebase link yahan daal sakte hain */
+  var DB_NAME="akash-ki-shadi-default-rtdb"; /* database ka naam: region file khud dhundh leti hai */
+  var CANDS=["https://"+DB_NAME+".firebaseio.com","https://"+DB_NAME+".asia-southeast1.firebasedatabase.app","https://"+DB_NAME+".europe-west1.firebasedatabase.app"];
   var $=function(i){return document.getElementById(i)};
   var NAMES={var:"Var paksh",badhu:"Badhu paksh"}, ICON={var:"🤵 ",badhu:"👰 "};
   var opened={};
@@ -159,11 +161,24 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
   function list(o){return o?Object.keys(o).map(function(k){var x=o[k]||{}; x.id=k; return x}):[]}
 
   /* ---------- setup ---------- */
+  function showSetup(){$("setup").hidden=false; $("app").hidden=true; $("st").textContent="setup baaki"}
+  function start(){$("setup").hidden=true; $("app").hidden=false; $("st").textContent="connected"; openSide(ls("side")==="badhu"?"badhu":"var")}
+  function detect(i){
+    if(i>=CANDS.length)return Promise.resolve(null);
+    return fetch(CANDS[i]+"/.json?shallow=true").then(function(r){
+      if(r.status===200||r.status===401||r.status===403)return CANDS[i];
+      return detect(i+1);
+    }).catch(function(){return detect(i+1)});
+  }
   function init(){
     DB=(ls("dbUrl")||DB_URL||"").replace(/\/+$/,"");
-    if(!DB){$("setup").hidden=false; $("app").hidden=true; $("st").textContent="setup baaki"; return}
-    $("setup").hidden=true; $("app").hidden=false; $("st").textContent="connected";
-    openSide(ls("side")==="badhu"?"badhu":"var");
+    if(DB){start(); return}
+    if(DB_NAME){
+      $("st").textContent="database dhoondh rahe…"; $("app").hidden=true;
+      detect(0).then(function(u){if(u){DB=u; ls("dbUrl",u); start()}else showSetup()});
+      return;
+    }
+    showSetup();
   }
   $("dbgo").onclick=function(){
     var u=$("dburl").value.trim().replace(/\/+$/,"");
