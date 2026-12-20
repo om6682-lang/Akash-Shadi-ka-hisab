@@ -67,7 +67,15 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
 </div>
 
 <div id="dash" hidden>
-  <div class="top"><b id="dt"></b><span><button class="x" id="chg">PIN badlein</button><button class="x" id="lk">🔒 Lock</button></span></div>
+  <div class="top"><b id="dt"></b><span><button class="x" id="apc" hidden>Admin password badlein</button><button class="x" id="adm">🔑 Admin</button><button class="x" id="chg">PIN badlein</button><button class="x" id="lk">🔒 Lock</button></span></div>
+
+  <div id="admc" class="card" hidden>
+    <h2 id="at"></h2>
+    <div class="mu" id="am"></div>
+    <input id="apw" type="password" autocomplete="off" placeholder="Admin password" style="margin:10px 0">
+    <div class="grid"><button id="ago">OK</button><button id="acx" style="background:var(--mu)">Radd karein</button></div>
+    <div class="msg" id="aerr"></div>
+  </div>
 
   <div class="card">
     <div class="mu">Kul bill</div>
@@ -107,6 +115,23 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
 </div>
 <div class="mu" style="text-align:center;margin:16px 0"><button class="x" id="cfg">⚙️ Database link badlein</button></div>
 </div>
+<div id="em" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:50;overflow:auto;padding:14px">
+  <div class="card" style="max-width:520px;margin:20px auto">
+    <h2>✏️ Kharcha badlein</h2>
+    <div class="grid">
+      <select id="e_who" class="full"></select>
+      <input id="e_desc" class="full" placeholder="Kis cheez ka">
+      <input id="e_note" class="full" placeholder="Vivaran / detail">
+      <input id="e_amt" type="number" inputmode="decimal" placeholder="Kul bill ₹">
+      <select id="e_cat"></select>
+      <input id="e_paid" type="number" inputmode="decimal" class="full" placeholder="Ab tak kitna diya ₹">
+      <div class="mu full" style="margin-bottom:-4px">📅 Tarikh</div>
+      <input id="e_date" type="date" class="full">
+      <button id="e_save">Save karein</button><button id="e_cancel" style="background:var(--mu)">Radd karein</button>
+    </div>
+    <div class="msg" id="e_msg"></div>
+  </div>
+</div>
 </main>
 
 <script>
@@ -114,6 +139,8 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
   var DB_URL=""; /* (optional) yahan apna Firebase link daal kar file bhejenge to baaki logon ko setup nahi karna padega */
   var $=function(i){return document.getElementById(i)};
   var NAMES={var:"Var paksh",badhu:"Badhu paksh"}, ICON={var:"🤵 ",badhu:"👰 "};
+  var adminOk=false;
+  function adminUI(){$("adm").textContent=adminOk?"🔓 Admin band":"🔑 Admin"; $("apc").hidden=!adminOk}
   var DB="", side=null, stored=null, gmode="enter", timer=null, items=[], people=[], sig="", psig="";
   var fmt=function(n){return "₹"+Math.round(n).toLocaleString("en-IN")};
   function el(tag,cls,txt){var e=document.createElement(tag); if(cls)e.className=cls; if(txt!=null)e.textContent=txt; return e}
@@ -149,7 +176,7 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
   $("cfg").onclick=function(){stop(); $("dburl").value=ls("dbUrl")||""; $("setup").hidden=false; $("app").hidden=true};
 
   /* ---------- lock ---------- */
-  function stop(){if(timer){clearInterval(timer);timer=null} items=[]; people=[]; sig=""; psig=""}
+  function stop(){if(timer){clearInterval(timer);timer=null} items=[]; people=[]; sig=""; psig=""; adminOk=false; adminUI()}
   function showGate(mode){
     gmode=mode; $("dash").hidden=true; $("gate").hidden=false; $("pin").value=""; $("gerr").textContent="";
     $("gt").textContent=ICON[side]+NAMES[side]+(mode==="set"?" — PIN set karein":" — 🔒 Locked");
@@ -261,7 +288,7 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
         left.appendChild(el("div",null,x.desc)); left.appendChild(el("div","mu",x.cat+" · "+dt(x))); if(x.note)left.appendChild(el("div","mu","📝 "+x.note));
         var right=el("div"); right.style.textAlign="right"; right.appendChild(el("b",null,fmt(x.a)));
         if(x.a-x.g>0.5)right.appendChild(el("div","bad","Baaki "+fmt(x.a-x.g)));
-        right.appendChild(delBtn(x)); d.appendChild(left); d.appendChild(right); c.appendChild(d);
+        if(adminOk){right.appendChild(editBtn(x)); right.appendChild(delBtn(x))} d.appendChild(left); d.appendChild(right); c.appendChild(d);
       });
       pc.appendChild(c);
     });
@@ -305,6 +332,54 @@ code{background:var(--bg);padding:1px 5px;border-radius:5px;word-break:break-all
       if(!any)st.appendChild(el("div","ok","Sab barabar hai ✅"));
     }
   }
+
+  /* ---------- admin: delete / edit password ---------- */
+  var amode="enter", ahash=null, eid=null;
+  function dstr(ts){var d=new Date(ts||Date.now()); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")}
+  function showAdm(mode){
+    amode=mode; $("admc").hidden=false; $("apw").value=""; $("aerr").textContent="";
+    $("at").textContent=mode==="set"?"🔑 Admin password banayein":"🔑 Admin password daalein";
+    $("am").textContent=mode==="set"?"Isi password se kharche delete ya edit honge. Kam se kam 4 akshar. Sirf aap rakhein, kisi ko na batayein.":"Delete aur edit ke liye Admin password daalein.";
+    setTimeout(function(){try{$("apw").focus()}catch(e){}},50);
+  }
+  $("adm").onclick=function(){
+    if(adminOk){adminOk=false; adminUI(); render(); return}
+    api("GET","admin_pw").then(function(h){ahash=h||null; showAdm(ahash?"enter":"set")}).catch(function(e){dmsg("Connect nahi hua: "+e.message)});
+  };
+  $("apc").onclick=function(){showAdm("set")};
+  $("acx").onclick=function(){$("admc").hidden=true};
+  $("ago").onclick=function(){
+    var pw=$("apw").value.trim();
+    if(amode==="set"){
+      if(pw.length<4){$("aerr").textContent="Kam se kam 4 akshar ka password rakhein."; return}
+      hash("admin",pw).then(function(h){return api("PUT","admin_pw",h).then(function(){ahash=h; adminOk=true; $("admc").hidden=true; adminUI(); render()})}).catch(function(e){$("aerr").textContent="Save nahi hua: "+e.message});
+    }else{
+      hash("admin",pw).then(function(h){if(h===ahash){adminOk=true; $("admc").hidden=true; adminUI(); render()}else $("aerr").textContent="Galat password."});
+    }
+  };
+  $("apw").onkeydown=function(e){if(e.key==="Enter")$("ago").click()};
+
+  function editBtn(x){var b=el("button","x","✏️"); b.setAttribute("aria-label","Badlein"); b.onclick=function(){openEdit(x)}; return b}
+  function openEdit(x){
+    eid=x.id;
+    var w=$("e_who"); w.textContent="";
+    var ns=people.slice(); if(ns.indexOf(x.who)<0)ns.push(x.who);
+    ns.forEach(function(n){var o=el("option",null,n); o.value=n; w.appendChild(o)}); w.value=x.who;
+    var c=$("e_cat");
+    if(!c.options.length)Array.prototype.forEach.call($("cat").options,function(o){var n=el("option",null,o.text); n.value=o.value; c.appendChild(n)});
+    c.value=x.cat;
+    $("e_desc").value=x.desc||""; $("e_note").value=x.note||""; $("e_amt").value=x.a; $("e_paid").value=x.g; $("e_date").value=dstr(x.ts); $("e_msg").textContent="";
+    $("em").hidden=false;
+  }
+  $("e_cancel").onclick=function(){$("em").hidden=true; eid=null};
+  $("e_save").onclick=function(){
+    var desc=$("e_desc").value.trim(), amt=parseFloat($("e_amt").value), pv=$("e_paid").value.trim();
+    if(!desc||!(amt>0)){$("e_msg").textContent="Cheez aur bill bharein."; return}
+    var pd=pv===""?amt:Math.min(Math.max(parseFloat(pv)||0,0),amt), dv=$("e_date").value;
+    api("PATCH",side+"/expenses/"+eid,{who:$("e_who").value,desc:desc,note:$("e_note").value.trim(),amt:amt,paid:pd,cat:$("e_cat").value,ts:dv?new Date(dv+"T12:00:00").getTime():Date.now()})
+      .then(function(){$("em").hidden=true; eid=null; poll()})
+      .catch(function(e){$("e_msg").textContent="Save nahi hua: "+e.message});
+  };
 
   init();
 })();
